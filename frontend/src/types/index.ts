@@ -216,11 +216,12 @@ export interface ConversationMatch {
   status: MatchStatus;
   score: number;
   reason: string | null;
+  createdAt?: string;
 }
 
 export interface ConversationSummary {
   usuario: { id: string; name: string; email: string };
-  ultimaMensagem: Message;
+  ultimaMensagem: Message | null;
   naoLidas: number;
   match: ConversationMatch | null;
 }

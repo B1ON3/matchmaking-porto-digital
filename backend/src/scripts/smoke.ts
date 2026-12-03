@@ -123,6 +123,14 @@ async function main() {
   assert.ok(matchDaStartupComInvestidor, 'startup deve ter um match com o investidor do smoke');
   const matchId = matchDaStartupComInvestidor.id;
 
+  const conversasSemMensagem = await api('/v1/messages/conversas', { token: startupToken });
+  const conversaSemMensagem = conversasSemMensagem.body.find(
+    (conversa: { usuario: { id: string }; ultimaMensagem: unknown }) => conversa.usuario.id === investor.body.user.id,
+  );
+
+  assert.equal(conversasSemMensagem.status, 200);
+  assert.ok(conversaSemMensagem, 'match deve aparecer na lista de conversas');
+
   const compatibilidade = await api(`/v1/matches/${matchId}/compatibility`, { token: startupToken });
 
   assert.equal(compatibilidade.status, 200);
@@ -203,6 +211,20 @@ async function main() {
   });
 
   assert.equal(mensagemSemMatch.status, 403);
+
+  const matchPendente = matchesDaStartup.body.matches.find(
+    (match: { status: string; investor: { user: { id: string } } }) => match.status === 'PENDENTE',
+  );
+
+  assert.ok(matchPendente, 'startup deve ter um match pendente no smoke');
+
+  const mensagemPendente = await api('/v1/messages', {
+    method: 'POST',
+    token: startupToken,
+    body: JSON.stringify({ recipientId: matchPendente.investor.user.id, content: '[Smoke] conexao pendente' }),
+  });
+
+  assert.equal(mensagemPendente.status, 403);
 
   const inicioVinculada = new Date(Date.now() + 30 * 86400000);
 

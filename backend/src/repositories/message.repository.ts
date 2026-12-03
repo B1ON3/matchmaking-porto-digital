@@ -45,8 +45,9 @@ export async function findMatchesForUser(userId: string) {
       status: true,
       score: true,
       reason: true,
-      startup: { select: { userId: true } },
-      investor: { select: { userId: true } },
+      createdAt: true,
+      startup: { select: { userId: true, user: publicUser } },
+      investor: { select: { userId: true, user: publicUser } },
     },
   });
 }

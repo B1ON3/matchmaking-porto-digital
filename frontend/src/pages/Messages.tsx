@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAgenda } from '../context/AgendaContext';
 import { useUnread } from '../context/UnreadContext';
@@ -15,6 +16,12 @@ import { extractErrorMessage } from '../services/api';
 import type { ConversationSummary, Message } from '../types';
 
 const PAGE_SIZE = 30;
+
+function ordemDaConversa(conversa: ConversationSummary): number {
+  const data = conversa.ultimaMensagem?.createdAt ?? conversa.match?.createdAt;
+
+  return data ? new Date(data).getTime() : 0;
+}
 
 export function Messages() {
   const { user } = useAuth();
@@ -32,6 +39,8 @@ export function Messages() {
   const [carregandoAntigas, setCarregandoAntigas] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const conversaAlvo = searchParams.get('com');
 
   const fimConversa = useRef<HTMLDivElement>(null);
   const deveRolar = useRef(true);
@@ -70,6 +79,26 @@ export function Messages() {
       ativo = false;
     };
   }, [atualizarConversas]);
+
+  useEffect(() => {
+    if (!conversaAlvo || carregando) {
+      return;
+    }
+
+    const proximo = new URLSearchParams(searchParams);
+    proximo.delete('com');
+    proximo.delete('nome');
+
+    if (!conversas.some((item) => item.usuario.id === conversaAlvo)) {
+      setErro('Não foi possível iniciar essa conversa. Confira se a conexão ainda está ativa.');
+      setSearchParams(proximo, { replace: true });
+      return;
+    }
+
+    setSelecionadaId(conversaAlvo);
+    deveRolar.current = true;
+    setSearchParams(proximo, { replace: true });
+  }, [carregando, conversaAlvo, conversas, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!selecionadaId) {
@@ -141,7 +170,7 @@ export function Messages() {
   }, [busca, conversas]);
 
   const conversa = conversas.find((item) => item.usuario.id === selecionadaId) ?? null;
-  const podeEnviar = Boolean(conversa?.match && conversa.match.status !== 'RECUSADO');
+  const podeEnviar = conversa?.match?.status === 'ACEITO';
 
   function selecionarConversa(id: string) {
     setSelecionadaId(id);
@@ -189,9 +218,7 @@ export function Messages() {
       setConversas((atual) =>
         atual
           .map((item) => (item.usuario.id === selecionadaId ? { ...item, ultimaMensagem: enviada, naoLidas: 0 } : item))
-          .sort(
-            (a, b) => new Date(b.ultimaMensagem.createdAt).getTime() - new Date(a.ultimaMensagem.createdAt).getTime(),
-          ),
+          .sort((a, b) => ordemDaConversa(b) - ordemDaConversa(a)),
       );
       setTexto('');
     } catch (e) {
@@ -208,7 +235,7 @@ export function Messages() {
       const atualizada = await messageService.edit(id, content);
       setMensagens((atual) => atual.map((item) => (item.id === id ? atualizada : item)));
       setConversas((atual) =>
-        atual.map((item) => (item.ultimaMensagem.id === id ? { ...item, ultimaMensagem: atualizada } : item)),
+        atual.map((item) => (item.ultimaMensagem?.id === id ? { ...item, ultimaMensagem: atualizada } : item)),
       );
     } catch (e) {
       setErro(extractErrorMessage(e));
@@ -249,8 +276,12 @@ export function Messages() {
       {conversas.length === 0 ? (
         <EmptyState
           titulo="Nenhuma conversa ainda"
-          descricao="Quando você conectar com alguém pelo matchmaking, a conversa aparece aqui."
-        />
+          descricao="Você ainda não tem conexões aceitas. Aceite um match para iniciar uma conversa."
+        >
+          <Link to="/conexoes" className="btn-primary">
+            Ver conexões
+          </Link>
+        </EmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-[300px_1fr] md:items-start">
           <ConversationSidebar
@@ -314,9 +345,11 @@ export function Messages() {
                   </form>
                 ) : (
                   <p className="border-t border-slate-100 p-4 text-sm text-slate-500 dark:border-noite-700 dark:text-slate-400">
-                    {conversa.match
+                    {conversa.match?.status === 'RECUSADO'
                       ? 'Esta conexão foi recusada. Novas mensagens estão bloqueadas.'
-                      : 'Esta conversa não tem uma conexão válida para novas mensagens.'}
+                      : conversa.match?.status === 'PENDENTE'
+                        ? 'Aguarde o aceite da conexão para enviar mensagens.'
+                        : 'Esta conversa não tem uma conexão válida para novas mensagens.'}
                   </p>
                 )}
               </>

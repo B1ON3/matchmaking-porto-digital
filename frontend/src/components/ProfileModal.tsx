@@ -294,9 +294,11 @@ export function ProfileModal({
           Comparar perfis
         </button>
       ) : null}
-      <button type="button" className="btn-secondary" onClick={conversar} disabled={!usuario}>
-        Conversar
-      </button>
+      {matchStatus === 'ACEITO' ? (
+        <button type="button" className="btn-secondary" onClick={conversar} disabled={!usuario}>
+          Conversar
+        </button>
+      ) : null}
       <button type="button" className="btn-secondary" onClick={agendar} disabled={!pronto}>
         Agendar
       </button>

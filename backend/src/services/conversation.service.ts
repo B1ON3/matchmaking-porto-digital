@@ -43,11 +43,28 @@ export interface ConversationMatch {
   status: string;
   score: number;
   reason: string | null;
+  createdAt: Date;
+}
+
+interface UsuarioResumo {
+  id: string;
+  name: string;
+  email: string;
+}
+
+interface MatchParaConversa {
+  id: string;
+  status: string;
+  score: number;
+  reason: string | null;
+  createdAt: Date;
+  startup: { userId: string; user: UsuarioResumo };
+  investor: { userId: string; user: UsuarioResumo };
 }
 
 export interface ConversationSummary {
-  usuario: { id: string; name: string; email: string };
-  ultimaMensagem: MessageRecord;
+  usuario: UsuarioResumo;
+  ultimaMensagem: MessageRecord | null;
   naoLidas: number;
   match: ConversationMatch | null;
 }
@@ -62,8 +79,8 @@ export function validarMatchParaMensagem(match: { status: string } | null): void
     throw HttpError.forbidden('so e possivel conversar com conexoes do matchmaking');
   }
 
-  if (match.status === 'RECUSADO') {
-    throw HttpError.forbidden('essa conexao foi recusada e nao permite novas mensagens');
+  if (match.status !== 'ACEITO') {
+    throw HttpError.forbidden('so e possivel conversar depois que a conexao for aceita');
   }
 }
 
@@ -138,23 +155,43 @@ export async function listarMensagens(
   };
 }
 
-export async function listarConversas(usuarioId: string): Promise<ConversationSummary[]> {
-  const [mensagens, matches] = await Promise.all([findRecentMessages(usuarioId, 500), findMatchesForUser(usuarioId)]);
+function atividadeDaConversa(conversa: ConversationSummary): number {
+  if (conversa.ultimaMensagem) {
+    return new Date(conversa.ultimaMensagem.createdAt).getTime();
+  }
 
+  return conversa.match ? new Date(conversa.match.createdAt).getTime() : 0;
+}
+
+export function montarResumosConversas(
+  usuarioId: string,
+  mensagens: MessageRecord[],
+  matches: MatchParaConversa[],
+): ConversationSummary[] {
   const contextos = new Map<string, ConversationMatch>();
+  const mapa = new Map<string, ConversationSummary>();
 
   for (const match of matches) {
-    const outroId = match.startup.userId === usuarioId ? match.investor.userId : match.startup.userId;
-
-    contextos.set(outroId, {
+    const outro = match.startup.userId === usuarioId ? match.investor : match.startup;
+    const contexto = {
       id: match.id,
       status: match.status,
       score: match.score,
       reason: match.reason,
-    });
-  }
+      createdAt: match.createdAt,
+    };
 
-  const mapa = new Map<string, ConversationSummary>();
+    contextos.set(outro.userId, contexto);
+
+    if (match.status === 'ACEITO' && !mapa.has(outro.userId)) {
+      mapa.set(outro.userId, {
+        usuario: outro.user,
+        ultimaMensagem: null,
+        naoLidas: 0,
+        match: contexto,
+      });
+    }
+  }
 
   for (const registro of mensagens) {
     const mensagem = decifrarMensagem(registro);
@@ -169,14 +206,23 @@ export async function listarConversas(usuarioId: string): Promise<ConversationSu
         naoLidas: mensagem.recipientId === usuarioId && !mensagem.readAt ? 1 : 0,
         match: contextos.get(outroId) ?? null,
       });
-    } else if (mensagem.recipientId === usuarioId && !mensagem.readAt) {
+      continue;
+    }
+
+    existente.ultimaMensagem ??= mensagem;
+
+    if (mensagem.recipientId === usuarioId && !mensagem.readAt) {
       existente.naoLidas += 1;
     }
   }
 
-  return [...mapa.values()].sort(
-    (a, b) => new Date(b.ultimaMensagem.createdAt).getTime() - new Date(a.ultimaMensagem.createdAt).getTime(),
-  );
+  return [...mapa.values()].sort((a, b) => atividadeDaConversa(b) - atividadeDaConversa(a));
+}
+
+export async function listarConversas(usuarioId: string): Promise<ConversationSummary[]> {
+  const [mensagens, matches] = await Promise.all([findRecentMessages(usuarioId, 500), findMatchesForUser(usuarioId)]);
+
+  return montarResumosConversas(usuarioId, mensagens, matches);
 }
 
 export async function contarNaoLidas(usuarioId: string): Promise<{ total: number }> {

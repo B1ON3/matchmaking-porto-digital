@@ -63,9 +63,15 @@ export function ConversationSidebar({
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
-                        {conversa.ultimaMensagem.content}
-                      </span>
+                      {conversa.ultimaMensagem ? (
+                        <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
+                          {conversa.ultimaMensagem.content}
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block truncate text-xs font-medium text-porto-600 dark:text-porto-400">
+                          Toque para iniciar a conversa
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
