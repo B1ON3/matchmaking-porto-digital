@@ -127,7 +127,7 @@ async function main() {
 
   assert.equal(compatibilidade.status, 200);
   assert.equal(compatibilidade.body.matchId, matchId);
-  assert.equal(compatibilidade.body.dimensions.length, 4);
+  assert.equal(compatibilidade.body.dimensions.length, 5);
   assert.equal(
     compatibilidade.body.dimensions.reduce((soma: number, dimensao: { points: number }) => soma + dimensao.points, 0),
     compatibilidade.body.score,
@@ -182,7 +182,9 @@ async function main() {
     token: startupToken,
   });
 
-  assert.equal(mensagemRemovida.status, 204);
+  assert.equal(mensagemRemovida.status, 200);
+  assert.equal(mensagemRemovida.body.id, mensagem.body.id);
+  assert.equal(mensagemRemovida.body.escopo, 'todos');
 
   const mentor = await api('/v1/auth/login', {
     method: 'POST',
@@ -303,14 +305,15 @@ async function main() {
     token: admin.body.token,
   });
 
-  assert.equal(compatibilidadeAdmin.status, 200);
+  assert.equal(compatibilidadeAdmin.status, 403, 'admin nao acessa matches de terceiros');
 
   const overview = await api('/v1/admin/overview', { token: admin.body.token });
 
   assert.equal(overview.status, 200);
   assert.equal(typeof overview.body.totals.startups, 'number');
   assert.ok(Array.isArray(overview.body.sectors));
-  assert.ok(Array.isArray(overview.body.topMatches));
+  assert.ok(Array.isArray(overview.body.recentUsers));
+  assert.equal(typeof overview.body.tickets.open, 'number');
 
   const pessoas = await api('/v1/admin/users?busca=mentor&porPagina=10', {
     token: admin.body.token,
